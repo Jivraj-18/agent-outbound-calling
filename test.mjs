@@ -1,9 +1,7 @@
 // Run: node --test test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import { IncidentCall, ProspectCall, newWorld, yesNo, isConfirm } from "./engine.js";
-import { createHandler, heard, sign } from "./phone.mjs";
 
 const talk = (call, lines) => lines.map((l) => call.hear(l)).at(-1);
 const untouched = (c) => { assert.deepEqual(c.executed, []); assert.deepEqual(c.world, newWorld()); };
@@ -48,38 +46,6 @@ test("every other ending changes nothing", () => {
     untouched(c);
   }
   const c = new IncidentCall(); c.hear("yes"); c.hangUp(); assert.equal(c.outcome, "abandoned"); untouched(c);
-});
-
-test("phone keys: 1 cannot confirm, only 9 can", () => {
-  assert.equal(heard("ask", { Digits: "1" }), "yes");
-  assert.equal(heard("confirm", { Digits: "9" }), "confirm");
-  assert.equal(heard("confirm", { Digits: "1" }), "");
-  assert.equal(heard("ask", { Digits: "9" }), "");
-});
-
-test("phone webhook: signed requests drive the call, others are refused", async (t) => {
-  const token = "test-token", publicUrl = "https://example.test", to = "+10000000000";
-  let ended = null;
-  const server = createServer(createHandler({ token, publicUrl, to, onEnd: (c) => (ended = c) }));
-  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-  t.after(() => { server.close(); server.closeAllConnections(); });
-  const post = async (path, fields, key = token) => {
-    const params = { To: to, ...fields };
-    const r = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-      method: "POST", body: new URLSearchParams(params),
-      headers: { "x-twilio-signature": sign(key, publicUrl + path, params) },
-    });
-    return { status: r.status, xml: await r.text() };
-  };
-
-  assert.equal((await post("/voice", {}, "wrong")).status, 403);
-  assert.equal((await post("/voice", { To: "+19999999999" })).status, 403);
-  assert.match((await post("/voice", {})).xml, /<Gather[^>]*>.*cannot pay.*Press 1 for yes/);
-  assert.match((await post("/voice", { Digits: "1" })).xml, /Press 9 to do it/);
-  assert.match((await post("/voice", { Digits: "1" })).xml, /not changed anything yet/);
-  assert.match((await post("/voice", { Digits: "9" })).xml, /payments are working again.*<Hangup\/>/);
-  assert.equal((await post("/status", { CallStatus: "completed" })).status, 204);
-  assert.equal(ended.outcome, "executed");
 });
 
 test("prospect outcomes", () => {

@@ -6,38 +6,29 @@
 
 1. Nova says it is an AI, that this is a practice call, and why it is calling: customers cannot pay, since the latest update.
 2. One question: **should I undo that update?**
-3. If yes, one check. Only "confirm" (phone: key **9**) does it. A second "yes" or key 1 does not.
+3. If yes, one check. Only a clear confirmation does it. A first "yes" does not.
 
-"Why?", "repeat", "busy", "wrong number" and "cancel" also work. No, hang up, silence or unclear answers change nothing. The "undo" itself is always pretend.
+No, cancel, busy, wrong number or unclear answers change nothing. The "undo" itself is always pretend.
 
-The sales-call tab is unchanged.
+The browser page runs this with fixed rules (`engine.js`). The sales-call tab exists only in the browser.
 
 ## Real phone call
 
-`phone.mjs` rings **one number, your own**, through [Twilio](https://www.twilio.com/docs/voice) and runs the same conversation. **It has not yet been run against Twilio: no real call has been placed.**
+Nova places a **WhatsApp voice call** from its own phone and a live AI voice holds the conversation, following [`call-brief.txt`](call-brief.txt). There is no paid telephony service.
 
-You need:
-- Node 18.2 or newer.
-- A Twilio account and a voice-capable Twilio number. A paid account is probably needed: Twilio's [trial notes](https://www.twilio.com/docs/usage/trials/try-out-voice) say trial outbound calls can only use Twilio's own templates.
-- For India, a non-Indian Twilio number ([Twilio's India rules](https://www.twilio.com/en-us/guidelines/in/voice)), and international calling to India enabled in the account.
-- A public HTTPS address that forwards to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
-
-Then, in your own terminal (never commit these values):
+The calling tool belongs to Nova's own setup and is not part of this repository. It sends a WhatsApp heads-up, calls, tries a backup person if nobody answers, and only rings people on an allow-list kept by the owner:
 
 ```sh
-export TWILIO_ACCOUNT_SID=...  TWILIO_AUTH_TOKEN=...
-export TWILIO_FROM=+...        # your Twilio number
-export MY_PHONE=+...           # your own phone, the only number it will ring
-export PUBLIC_URL=https://...  # the tunnel address
-node phone.mjs
+python scripts/nova/call.py --to "<contact>" --to "<backup contact>" \
+  --message "<heads-up text>" --brief-file call-brief.txt --max 180
 ```
 
-It places one call, prints the transcript and outcome, and exits. Requests without a valid Twilio signature are refused. Twilio charges for the call.
+The brief is instructions to a language model, not code. Unlike the browser version, nothing here technically enforces the wording or the confirmation step. That is acceptable only because the call changes nothing.
 
 ## Tested and not tested
 
-**Automated**, in [GitHub Actions](https://github.com/Jivraj-18/agent-outbound-calling/actions): conversation rules, the phone webhook with locally signed fake requests (`test.mjs`), and the page in headless Chrome (`ui-test.mjs`).
+**Automated**, in [GitHub Actions](https://github.com/Jivraj-18/agent-outbound-calling/actions): the browser conversation rules (`test.mjs`) and the page in headless Chrome (`ui-test.mjs`). These do not test the phone call or the brief.
 
-**Not tested:** a real call, speech recognition on a phone line, voicemail, the microphone, or a first-time person using it.
+**Real phone call:** see the test note below.
 
-Before any real use beyond a test: verify who answered, keep a call log, add a backup contact, and for sales calls check consent and local calling rules.
+Before any real use beyond a test: verify who answered, keep a call log, enforce the confirmation in code, and for sales calls check consent and local calling rules.

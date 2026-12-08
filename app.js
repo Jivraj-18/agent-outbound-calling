@@ -20,7 +20,7 @@ function bubble(text, who) {
   $("transcript").scrollTop = $("transcript").scrollHeight;
 }
 function agentSays(lines) {
-  // The phone version appends keypad hints; on the page, say which words to use.
+  // On the page, say which words to use.
   if (call instanceof IncidentCall && !call.done)
     lines = [...lines, call.stage === "confirm" ? "Say “confirm” to do it, or “cancel”." : "Just say yes or no."];
   for (const line of lines) { bubble(line, "agent"); speak(line); }

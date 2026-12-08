@@ -1,4 +1,5 @@
-// Conversation logic for both demo calls. No DOM, no network: the same code runs in the page, on the phone and in tests.
+// Conversation logic for both demo calls. No DOM, no network: the same code runs in the page and in tests.
+// The real phone call does not use this file: the live voice follows call-brief.txt.
 // Understanding is deliberately rule-based. Anything unclear is asked again, never guessed.
 
 export const norm = (s) =>
