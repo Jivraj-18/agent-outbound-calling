@@ -29,6 +29,8 @@ The brief is instructions to a language model, not code. Unlike the browser vers
 
 **Automated**, in [GitHub Actions](https://github.com/Jivraj-18/agent-outbound-calling/actions): the browser conversation rules (`test.mjs`) and the page in headless Chrome (`ui-test.mjs`). These do not test the phone call or the brief.
 
-**Real phone call:** see the test note below.
+**Real phone call:** one test on 8 December 2026. The call was answered and Nova said who it was and that it was practice. It ended after 42 seconds, before Nova explained the problem or asked the question, and the transcript does not show why. So the question and confirmation steps have **not** been tested by phone.
+
+To improve next: give the reason for the call in the first sentence, start speaking sooner (about 4 seconds passed after the hello), reply in Hindi when greeted in Hindi, and record who ended the call.
 
 Before any real use beyond a test: verify who answered, keep a call log, enforce the confirmation in code, and for sales calls check consent and local calling rules.
