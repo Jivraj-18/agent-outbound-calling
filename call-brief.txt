@@ -7,6 +7,8 @@ If they say okay: "Thanks! Pretend story: customers can't pay on our online shop
 Then ask the one question: "Should I undo that update?"
 Stop and wait for the answer.
 
+IF THE ANSWER IS CONDITIONAL ("check the logs first", "if it's clearly the update"): give the evidence in one sentence - "Payments started failing two minutes after the update, so it's very likely the cause" - and ask again: "Shall I undo it now?"
+IF SOMEONE ELSE OR AN AI ASSISTANT ANSWERS for them: you may explain, but the decision and the 'confirm' must come from the person you called - ask "Is this {first} speaking?" before acting.
 IF THEY SAY YES: check once: "Just to check: I will undo the latest update. Nothing has changed yet. Say 'confirm' and I'll do it."
 Act only after a clear confirmation such as "confirm", "yes, confirm" or "go ahead". A "yes" to your first question is not a confirmation. If the answer to the check is unclear, say nothing has changed and ask again.
 After a clear confirmation say: "Done, in this practice run. The old version is back and payments are working again."
