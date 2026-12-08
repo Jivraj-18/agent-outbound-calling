@@ -1,4 +1,4 @@
-// Conversation logic for both demo calls. No DOM, no network: the same code runs in the page and in tests.
+// Conversation logic for both demo calls. No DOM, no network: the same code runs in the page, on the phone and in tests.
 // Understanding is deliberately rule-based. Anything unclear is asked again, never guessed.
 
 export const norm = (s) =>
@@ -12,7 +12,7 @@ const NEG = /\b(no|nope|nah|not|never|skip|leave|keep)\b/;
 const AFFIRM = /\b(yes|yeah|yep|sure|ok|okay|go ahead|absolutely|correct)\b/;
 const QUESTION = /^(what|why|how|when|who|which|where|should|is|are|was|did|does|can you (tell|explain))\b/;
 
-/** true / false, or null when the answer is unclear. `verb` lets "roll it back" count as yes. */
+/** true / false, or null when the answer is unclear. `verb` lets "undo it" count as yes. */
 export function yesNo(text, verb) {
   const t = norm(text).replace(/\bno (problem|worries)\b/g, "ok");
   if (!t || HEDGE.test(t) || QUESTION.test(t)) return null;
@@ -20,150 +20,69 @@ export function yesNo(text, verb) {
   return AFFIRM.test(t) || (verb ? verb.test(t) : false) ? true : null;
 }
 
-/** Only these phrases run a plan. A bare "yes" or "ok" does not. */
+/** Only these phrases make a change. A bare "yes" or "ok" does not. */
 export const isConfirm = (text) =>
   /^((yes|ok|okay) )?(confirm|confirmed|i confirm|go ahead|execute|proceed)( (the plan|it|that))?( please)?$/.test(norm(text));
 
-/* ---------------- Scenario 1: incident escalation ---------------- */
+/* ---------------- Scenario 1: something broke ---------------- */
 
 export const INCIDENT = {
-  summary: "Checkout is failing. About 38 percent of requests are erroring because the database connection pool is exhausted. It started two minutes after release v2.14 went out.",
-  evidence: "The logs show pool timeouts at 50 of 50 connections, beginning right after the v2.14 deploy. The payment retry job is piling on more load. The release is the likely cause, but I have not proven it.",
+  hello: "Hi, this is Nova, an automated AI assistant. This is a practice call, so nothing real will change.",
+  problem: "I am calling because customers cannot pay on your online shop. About 4 in every 10 payments are failing. It started just after the latest software update.",
+  why: "I am Nova, an AI assistant. You are getting this call as the person who decides what to do when the shop breaks, in this practice story. Payments began failing two minutes after the update, so the update is the likely cause, but I am not certain. Undoing it puts the previous version back.",
+  ask: "Should I undo that update?",
+  check: "Just to check: I will undo the latest update. Nothing has changed yet. Should I do it now?",
 };
 
-const DECISIONS = {
-  rollback: {
-    ask: "Should I roll back checkout from v2.14 to v2.13?",
-    verb: /\b(roll (it )?back|rollback|revert)\b/,
-    line: (v) => (v ? "Roll back checkout to v2.13" : "Keep release v2.14 in place"),
-  },
-  pool: {
-    ask: "As a stopgap, should I raise the connection pool from 50 to 100?",
-    verb: /\b(raise|increase|bump|scale)\b/,
-    line: (v) => (v ? "Raise the connection pool from 50 to 100" : "Leave the connection pool at 50"),
-  },
-  retry: {
-    ask: "Should I pause the payment retry job to take load off the database?",
-    verb: /\b(pause|stop (the |that )?(retry|job))/,
-    line: (v) => (v ? "Pause the payment retry job" : "Leave the payment retry job running"),
-  },
-  status: {
-    ask: "Should I post a degraded checkout notice on the status page?",
-    verb: /\b(post|publish|notify)\b/,
-    line: (v) => (v ? "Post a degraded checkout notice on the status page" : "Do not post on the status page"),
-  },
-  checkin: {
-    ask: "Last one. When should I check back with you: 5, 15 or 30 minutes?",
-    parse: (text) => {
-      const t = norm(text).replace(/\bfive\b/, "5").replace(/\bfifteen\b/, "15").replace(/\bthirty\b|\bhalf an hour\b/, "30");
-      const found = t.match(/\b\d+\b/g);
-      return found && found.length === 1 && ["5", "15", "30"].includes(found[0]) ? Number(found[0]) : null;
-    },
-    line: (v) => `Check back with you in ${v} minutes`,
-  },
-};
-
-export function newWorld() {
-  return { release: "v2.14", pool: 50, retryJob: "running", statusPage: "All systems normal", errorRate: 38, checkIn: null };
-}
+export const newWorld = () => ({ version: "latest update", failing: "4 in 10 payments" });
 
 export class IncidentCall {
   constructor(world = newWorld()) {
     this.world = world;
-    this.answers = {};
-    this.stage = "greet";
+    this.stage = "ask"; // ask -> confirm -> done
     this.executed = [];
     this.outcome = null;
+    this.unclear = 0;
   }
   get done() { return this.stage === "done"; }
 
-  /** Which decisions apply depends on earlier answers: the pool stopgap only matters without a rollback. */
-  keys() { return ["rollback", ...(this.answers.rollback === false ? ["pool"] : []), "retry", "status", "checkin"]; }
-  plan() { return this.keys().filter((k) => k in this.answers).map((k) => ({ key: k, text: DECISIONS[k].line(this.answers[k]) })); }
-
-  start() {
-    return ["Hello, this is Nova, an AI agent watching your logs. I am calling about a production incident. Can you take it now?"];
-  }
+  start() { return [INCIDENT.hello, INCIDENT.problem, INCIDENT.ask]; }
 
   hangUp() {
     if (this.done) return [];
-    return this.#end("abandoned", "Call ended before confirmation. I have changed nothing.");
+    return this.#end("abandoned", "The call ended early. I have changed nothing.");
   }
 
   hear(text) {
     if (this.done) return [];
     const t = norm(text);
-    if (!t) return ["I did not catch that."];
-    if (ABORT.test(t)) return this.#end("cancelled", "Understood. I am stopping here and have changed nothing.");
-    if (REPEAT.test(t)) return [this.#prompt()];
-    if (QUESTION.test(t)) return [INCIDENT.evidence, this.#prompt()];
+    if (ABORT.test(t)) return this.#end("cancelled", "Okay, I am stopping here. I have changed nothing. Goodbye.");
+    if (/\b(wrong number|wrong person|busy|call (me )?(back|later)|not now)\b/.test(t))
+      return this.#end("unavailable", "Sorry to bother you. I have changed nothing. Someone else needs to look at this. Goodbye.");
+    if (REPEAT.test(t)) return [INCIDENT.problem, this.#prompt()];
+    if (QUESTION.test(t)) return [INCIDENT.why, this.#prompt()];
 
-    if (this.stage === "greet") {
-      const ready = yesNo(text, /\b(speaking|go on|tell me|listening)\b/);
-      if (ready === false || /\b(busy|later)\b/.test(t))
-        return this.#end("unavailable", "Okay. I will not change anything. This needs to go to your backup contact.");
-      if (!ready) return ["Can you take this now? Yes or no."];
-      this.stage = "decide";
-      return [INCIDENT.summary, this.#prompt()];
+    if (this.stage === "ask") {
+      const yes = yesNo(text, /\b(undo|roll (it )?back|revert)\b/);
+      if (yes === false)
+        return this.#end("declined", "Okay, I will leave the update in place and change nothing. Payments are still failing, so please ask someone on your team to look now. Goodbye.");
+      if (yes) { this.stage = "confirm"; this.unclear = 0; return [this.#prompt()]; }
+    } else {
+      if (isConfirm(text)) return this.#execute();
+      if (yesNo(text) === false) return this.#end("cancelled", "Okay, I have changed nothing. Goodbye.");
     }
-    if (this.stage === "decide") return this.#decide(text);
-    if (this.stage === "which") return this.#reopen(t);
-
-    // stage "confirm"
-    if (isConfirm(text)) return this.#execute();
-    if (/\b(change|edit|redo|actually)\b/.test(t)) return this.#reopen(t);
-    return ["I have not run anything. Say \"confirm\" to run the plan, \"change\" and a step number to edit it, or \"cancel\"."];
+    if (++this.unclear >= 3)
+      return this.#end("no_answer", "I could not get a clear answer, so I have changed nothing. Goodbye.");
+    return [this.stage === "ask" ? "Sorry, I did not get that." : "I have not changed anything yet.", this.#prompt()];
   }
 
-  #current() { return this.keys().find((k) => !(k in this.answers)); }
-
-  #prompt() {
-    if (this.stage === "greet") return "Can you take this now?";
-    if (this.stage === "decide") return DECISIONS[this.#current()].ask;
-    if (this.stage === "which") return "Which step number should I change?";
-    return this.#readBack();
-  }
-
-  #decide(text) {
-    const key = this.#current();
-    const d = DECISIONS[key];
-    const value = d.parse ? d.parse(text) : yesNo(text, d.verb);
-    if (value === null) return [`I want to get this right. ${d.parse ? "Please say 5, 15 or 30." : d.ask + " Yes or no."}`];
-    this.answers[key] = value;
-    if (this.#current()) return [`Noted: ${d.line(value).toLowerCase()}.`, this.#prompt()];
-    this.stage = "confirm";
-    return [this.#readBack()];
-  }
-
-  #readBack() {
-    const steps = this.plan().map((s, i) => `${i + 1}. ${s.text}.`).join(" ");
-    return `Here is the plan. ${steps} Nothing has run yet. Say "confirm" to run it, or "change" and a step number.`;
-  }
-
-  #reopen(t) {
-    const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
-    const n = Number(t.match(/\b[1-5]\b/)?.[0] ?? words[t.match(/\b(one|two|three|four|five)\b/)?.[0]]);
-    const named = [["rollback", /roll|release|revert/], ["pool", /pool/], ["retry", /retry|job/], ["status", /status|notice/], ["checkin", /check|minutes|time/]]
-      .find(([, re]) => re.test(t))?.[0];
-    const key = this.plan()[n - 1]?.key ?? (named in this.answers ? named : null);
-    if (!key) { this.stage = "which"; return [this.#prompt()]; }
-    delete this.answers[key];
-    if (key === "rollback") delete this.answers.pool;
-    this.stage = "decide";
-    return [this.#prompt()];
-  }
+  #prompt() { return this.stage === "ask" ? INCIDENT.ask : INCIDENT.check; }
 
   #execute() {
-    const w = this.world, a = this.answers;
-    if (a.rollback) { w.release = "v2.13"; this.executed.push("deploy.rollback checkout v2.13"); }
-    if (a.pool) { w.pool = 100; this.executed.push("db.set_pool_size 100"); }
-    if (a.retry) { w.retryJob = "paused"; this.executed.push("jobs.pause payment-retry"); }
-    if (a.status) { w.statusPage = "Checkout degraded"; this.executed.push("statuspage.post checkout-degraded"); }
-    w.checkIn = a.checkin;
-    this.executed.push(`scheduler.check_in ${a.checkin}m`);
-    w.errorRate = a.rollback ? 0.2 : a.pool ? (a.retry ? 6 : 11) : a.retry ? 24 : 38;
-    const result = w.errorRate < 1 ? "Errors are back to normal." : `Errors are still at ${w.errorRate} percent, so this is not resolved.`;
-    return this.#end("executed", `Confirmed. I ran the plan in the simulation. ${result} I will check back in ${a.checkin} minutes. Goodbye.`);
+    this.world.version = "previous version";
+    this.world.failing = "none";
+    this.executed.push("Undid the latest update (pretend)");
+    return this.#end("executed", "Done, in this practice run. The previous version is back and payments are working again. Thank you, goodbye.");
   }
 
   #end(outcome, line) {

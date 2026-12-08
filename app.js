@@ -20,6 +20,9 @@ function bubble(text, who) {
   $("transcript").scrollTop = $("transcript").scrollHeight;
 }
 function agentSays(lines) {
+  // The phone version appends keypad hints; on the page, say which words to use.
+  if (call instanceof IncidentCall && !call.done)
+    lines = [...lines, call.stage === "confirm" ? "Say “confirm” to do it, or “cancel”." : "Just say yes or no."];
   for (const line of lines) { bubble(line, "agent"); speak(line); }
 }
 function controls(on) {
@@ -56,8 +59,8 @@ function refresh() {
   if (call instanceof IncidentCall) renderIncident(call);
   const chips = !call || call.done ? [] :
     call instanceof ProspectCall ? ["Yes", "No", "Are you a bot?", "Call me later", "Get me a human", "Don't call me again"]
-    : call.stage === "confirm" ? ["Confirm", "Change 1", "Yes", "Cancel"]
-    : ["Yes", "No", "Maybe", "What happened?", "5 minutes", "15 minutes"];
+    : call.stage === "confirm" ? ["Confirm", "Cancel"]
+    : ["Yes", "No", "Why are you calling me?"];
   $("chips").replaceChildren(...chips.map((c) => {
     const b = el("button", c); b.type = "button"; b.onclick = () => respond(c); return b;
   }));
@@ -107,39 +110,16 @@ $("mic").onclick = () => {
 function renderIncident(c) {
   const w = c ? c.world : world;
   $("world").replaceChildren(...[
-    ["Release", w.release], ["Connection pool", w.pool], ["Retry job", w.retryJob],
-    ["Status page", w.statusPage], ["Checkout error rate", `${w.errorRate}%`],
-    ["Next check-in", w.checkIn ? `${w.checkIn} min` : "none"],
+    ["Software running", w.version], ["Failing", w.failing],
+    ["Done by Nova", c?.executed.join(", ") || "nothing"],
   ].flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
-  const plan = c?.plan() ?? [];
-  $("plan").replaceChildren(...(plan.length ? plan.map((s) => el("li", s.text)) : [el("li", "Built from your answers during the call.", "muted")]));
-  const run = c?.executed ?? [];
-  $("audit").replaceChildren(...(run.length ? run.map((a) => el("li", `SIMULATED ${a}`)) : [el("li", "None. Nothing runs before you confirm.", "muted")]));
 }
-
-const LOGS = [
-  "INFO  deploy     checkout v2.14 rolled out",
-  "INFO  checkout   200 POST /pay 112ms",
-  "INFO  checkout   200 POST /pay 131ms",
-  "WARN  db         pool 44/50 connections in use",
-  "WARN  retry-job  re-queueing 210 failed payments",
-  "WARN  db         pool 50/50 connections in use",
-  "ERROR checkout   500 POST /pay: timeout acquiring connection",
-  "ERROR checkout   500 POST /pay: timeout acquiring connection",
-  "ERROR monitor    checkout error rate 38% (threshold 5%)",
-];
 
 $("start-incident").onclick = () => {
   reset();
   world = newWorld();
   renderIncident(null);
-  $("logs").textContent = "";
-  $("status").textContent = "Nova is reviewing logs…";
-  LOGS.forEach((line, i) => timers.push(setTimeout(() => {
-    $("logs").textContent += `11:0${i}:12  ${line}\n`;
-    $("logs").scrollTop = $("logs").scrollHeight;
-    if (i === LOGS.length - 1) ring(new IncidentCall(world));
-  }, 700 * (i + 1))));
+  ring(new IncidentCall(world));
 };
 
 /* ---- scenario 2 ---- */

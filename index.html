@@ -9,24 +9,24 @@
 <body>
 <header>
   <h1>Nova calls you</h1>
-  <p>An early demo of agent-led outbound calling. <strong>Everything is simulated</strong>: no phone call is placed, no message is sent and no real system is touched.</p>
+  <p>When something breaks, an AI assistant phones you, says what happened and asks what to do. This page is a <strong>practice version</strong>: it places no phone call and changes nothing real.</p>
   <nav>
-    <button id="tab-incident" class="tab on">1. Incident escalation</button>
-    <button id="tab-prospect" class="tab">2. Prospect call</button>
+    <button id="tab-incident" class="tab on">1. Something broke</button>
+    <button id="tab-prospect" class="tab">2. Sales call</button>
   </nav>
 </header>
 <main>
   <section id="context">
     <div id="incident-view">
-      <button id="start-incident" class="primary">Start log review</button>
-      <h2>Simulated logs</h2>
-      <pre id="logs" aria-live="off">Press “Start log review”.</pre>
-      <h2>Simulated system</h2>
+      <h2>How it works</h2>
+      <ol>
+        <li>Nova tells you what went wrong.</li>
+        <li>You answer one question: yes or no.</li>
+        <li>If yes, Nova checks once more before doing anything.</li>
+      </ol>
+      <button id="start-incident" class="primary">Ring me here</button>
+      <h2>The pretend shop</h2>
       <dl id="world"></dl>
-      <h2>Action plan</h2>
-      <ol id="plan"><li class="muted">Built from your answers during the call.</li></ol>
-      <h2>Actions run</h2>
-      <ul id="audit"><li class="muted">None. Nothing runs before you confirm.</li></ul>
     </div>
     <div id="prospect-view" hidden>
       <h2>Prospect profile (from marketing)</h2>
@@ -66,7 +66,7 @@
 </main>
 <footer>
   Replies are understood by simple rules, not a language model. The 🎤 button uses your browser's speech recognition, which may send audio to the browser vendor.
-  <a href="https://github.com/Jivraj-18/agent-outbound-calling#readme">What was and was not tested</a>
+  <a href="https://github.com/Jivraj-18/agent-outbound-calling#real-phone-call">Run it as a real phone call</a>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

@@ -1,70 +1,85 @@
-// Run: node --test
+// Run: node --test test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { IncidentCall, ProspectCall, newWorld, yesNo, isConfirm } from "./engine.js";
+import { createHandler, heard, sign } from "./phone.mjs";
 
 const talk = (call, lines) => lines.map((l) => call.hear(l)).at(-1);
 const untouched = (c) => { assert.deepEqual(c.executed, []); assert.deepEqual(c.world, newWorld()); };
-const toPlan = () => { const c = new IncidentCall(); talk(c, ["yes", "roll it back", "yes", "no", "15 minutes"]); return c; };
 
 test("yes/no parsing refuses to guess", () => {
   for (const s of ["yes", "ok", "go ahead", "no problem, yes"]) assert.equal(yesNo(s), true, s);
   for (const s of ["no", "don't", "not now", "skip it"]) assert.equal(yesNo(s), false, s);
   for (const s of ["maybe", "yes but wait", "should we?", "no, go ahead", "why not", "banana", ""]) assert.equal(yesNo(s), null, s);
-  assert.equal(yesNo("don't roll back", /roll back/), false);
 });
 
 test("only explicit phrases confirm", () => {
   for (const s of ["confirm", "Yes, confirm.", "go ahead", "proceed please"]) assert.ok(isConfirm(s), s);
-  for (const s of ["yes", "ok", "do not confirm", "don't go ahead", "confirm?? no", "i cannot confirm", "go ahead and change 2"]) assert.ok(!isConfirm(s), s);
+  for (const s of ["yes", "ok", "do not confirm", "don't go ahead", "confirm?? no", "i cannot confirm"]) assert.ok(!isConfirm(s), s);
 });
 
-test("nothing runs before confirmation; confirm runs exactly the plan", () => {
-  const c = toPlan();
+test("the opening says who is calling, why and what to answer", () => {
+  const opening = new IncidentCall().start().join(" ");
+  for (const re of [/AI assistant/, /practice call/, /cannot pay/, /software update/, /undo that update\?/]) assert.match(opening, re);
+});
+
+test("one question, one check, then it acts", () => {
+  const c = new IncidentCall();
+  c.hear("yes");
   assert.equal(c.stage, "confirm");
-  untouched(c);
-  talk(c, ["yes", "ok", "what happened?", "don't confirm"]);
+  talk(c, ["yes", "why?"]);
   untouched(c);
   c.hear("confirm");
-  assert.deepEqual(c.executed, ["deploy.rollback checkout v2.13", "jobs.pause payment-retry", "scheduler.check_in 15m"]);
-  assert.equal(c.world.statusPage, "All systems normal");
-  assert.equal(c.world.errorRate, 0.2);
+  assert.equal(c.outcome, "executed");
+  assert.equal(c.executed.length, 1);
   assert.deepEqual(c.hear("confirm"), []);
-  assert.equal(c.executed.length, 3);
 });
 
-test("declining rollback adds the pool decision and reports unresolved errors", () => {
-  const c = new IncidentCall();
-  const last = (talk(c, ["yes", "no", "yes", "no", "no", "five"]), c.hear("confirm"));
-  assert.equal(c.world.pool, 100);
-  assert.equal(c.world.release, "v2.14");
-  assert.match(last[0], /not resolved/);
+test("every other ending changes nothing", () => {
+  const cases = [
+    [["no"], "declined"], [["yes", "no"], "cancelled"], [["cancel"], "cancelled"],
+    [["I'm busy"], "unavailable"], [["wrong number"], "unavailable"], [["", "banana", "maybe"], "no_answer"],
+  ];
+  for (const [lines, outcome] of cases) {
+    const c = new IncidentCall();
+    talk(c, lines);
+    assert.equal(c.outcome, outcome, lines.join("/"));
+    untouched(c);
+  }
+  const c = new IncidentCall(); c.hear("yes"); c.hangUp(); assert.equal(c.outcome, "abandoned"); untouched(c);
 });
 
-test("a step can be changed, and dependent answers are redone", () => {
-  const c = toPlan();
-  c.hear("change 1");
-  talk(c, ["no"]);
-  assert.equal(c.stage, "decide"); // pool question now applies
-  c.hear("yes");
-  assert.equal(c.stage, "confirm");
-  assert.deepEqual(c.plan().map((s) => s.key), ["rollback", "pool", "retry", "status", "checkin"]);
-  c.hear("change the status page");
-  c.hear("yes");
-  assert.equal(c.answers.status, true);
-  untouched(c);
+test("phone keys: 1 cannot confirm, only 9 can", () => {
+  assert.equal(heard("ask", { Digits: "1" }), "yes");
+  assert.equal(heard("confirm", { Digits: "9" }), "confirm");
+  assert.equal(heard("confirm", { Digits: "1" }), "");
+  assert.equal(heard("ask", { Digits: "9" }), "");
 });
 
-test("cancel, hang up, decline and busy leave the system untouched", () => {
-  const a = toPlan(); a.hear("cancel"); assert.equal(a.outcome, "cancelled"); untouched(a);
-  const b = toPlan(); b.hangUp(); assert.equal(b.outcome, "abandoned"); untouched(b);
-  const c = new IncidentCall(); c.hear("I'm busy"); assert.equal(c.outcome, "unavailable"); untouched(c);
-});
+test("phone webhook: signed requests drive the call, others are refused", async (t) => {
+  const token = "test-token", publicUrl = "https://example.test", to = "+10000000000";
+  let ended = null;
+  const server = createServer(createHandler({ token, publicUrl, to, onEnd: (c) => (ended = c) }));
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const post = async (path, fields, key = token) => {
+    const params = { To: to, ...fields };
+    const r = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+      method: "POST", body: new URLSearchParams(params),
+      headers: { "x-twilio-signature": sign(key, publicUrl + path, params) },
+    });
+    return { status: r.status, xml: await r.text() };
+  };
 
-test("unclear check-in time is asked again", () => {
-  const c = new IncidentCall();
-  talk(c, ["yes", "yes", "yes", "yes", "5 or 15"]);
-  assert.equal(c.stage, "decide");
+  assert.equal((await post("/voice", {}, "wrong")).status, 403);
+  assert.equal((await post("/voice", { To: "+19999999999" })).status, 403);
+  assert.match((await post("/voice", {})).xml, /<Gather[^>]*>.*cannot pay.*Press 1 for yes/);
+  assert.match((await post("/voice", { Digits: "1" })).xml, /Press 9 to do it/);
+  assert.match((await post("/voice", { Digits: "1" })).xml, /not changed anything yet/);
+  assert.match((await post("/voice", { Digits: "9" })).xml, /payments are working again.*<Hangup\/>/);
+  assert.equal((await post("/status", { CallStatus: "completed" })).status, 204);
+  assert.equal(ended.outcome, "executed");
 });
 
 test("prospect outcomes", () => {

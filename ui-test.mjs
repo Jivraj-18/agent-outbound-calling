@@ -12,16 +12,16 @@ await page.uncheck("#voice");
 const say = async (text) => { await page.fill("#say", text); await page.click("#send"); };
 const text = (sel) => page.textContent(sel);
 
-// Incident: ring, answer, decide, read back, confirm.
+// Incident: ring, answer, one question, one check, confirm.
 await page.click("#start-incident");
-await page.click("#answer", { timeout: 15000 });
-for (const line of ["yes", "yes", "yes", "no", "15"]) await say(line);
-assert.match(await text("#transcript"), /Nothing has run yet/);
-assert.match(await text("#audit"), /None/);
+await page.click("#answer");
+assert.match(await text("#transcript"), /customers cannot pay/);
 await say("yes");
-assert.match(await text("#audit"), /None/);
+assert.match(await text("#transcript"), /Nothing has changed yet/);
+await say("yes");
+assert.match(await text("#world"), /nothing/);
 await say("confirm");
-assert.match(await text("#audit"), /SIMULATED deploy\.rollback/);
+assert.match(await text("#world"), /Undid the latest update/);
 assert.match(await text("#status"), /executed/);
 assert.equal(await page.isDisabled("#say"), true);
 
